@@ -1,9 +1,12 @@
-import { generate, ID_PATTERN } from './engine/generator.js';
+import { generate } from './engine/generator.js';
+import { relates, FILTERS } from './engine/clues.js';
 import { caseTitle, introText, endingText, clueText, stepText, personName, roomName } from './engine/text.js';
 import { single, roomOf } from './engine/solver.js';
 import { j } from './engine/josa.js';
 import { PLACES } from './data/places.js';
 import { PEOPLE, LEVELS, hour } from './data/story.js';
+import { TUTORIAL, TUTORIAL_ID, LESSON } from './data/tutorial.js';
+import { lesson } from './lesson.js';
 import { VERSION } from './version.js';
 import { plan, doorsText } from './ui/plan.js';
 import * as G from './game.js';
@@ -13,9 +16,9 @@ const $ = id => document.getElementById(id);
 const app = $('app'), dlg = $('dlg');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 // 화면에만 필요한 상태
-const ui = { id: null, p: 0, t: 0, mode: 'in', undo: [], hint: null, deep: false, all: false, timer: 0, note: '', paste: '' };
+const ui = { id: null, p: 0, t: 0, mode: 'in', undo: [], hint: null, deep: false, all: false, by: 'all', timer: 0, note: '', paste: '' };
 const made = new Map();
-const puzzle = id => S.data.cases[id]?.puzzle ?? (made.has(id) || made.set(id, generate(id)), made.get(id));
+const puzzle = id => id === TUTORIAL_ID ? TUTORIAL : S.data.cases[id]?.puzzle ?? (made.has(id) || made.set(id, generate(id)), made.get(id));
 const cs = () => S.data.cases[ui.id];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const say = s => { $('live').textContent = s; };
@@ -29,14 +32,16 @@ function home() {
   const next = list.find(id => !S.data.cases[id]?.solvedAt) ?? list[2];
   const pz = puzzle(next), last = S.data.last && !list.includes(S.data.last) && S.data.cases[S.data.last];
   const n = S.streak(S.data.cases);
+  const newcomer = !S.data.cases[TUTORIAL_ID]?.solvedAt && !S.solvedCases(S.data.cases).length;
   const status = id => { const c = S.data.cases[id]; return !c ? '새 사건' : c.solvedAt ? starMarks(c.stars) : '추리 중'; };
   return `<section class="hero"><div class="in">
     <div class="lead"><p class="when">${dateText(day)}${n ? `, ${n}일째 이어 가는 중` : ''}</p>
       <h1>${caseTitle(pz)}</h1><p>${introText(pz)}</p>
-      <a class="btn big" href="#case-${next}">${S.data.cases[next]?.solvedAt ? '결말 다시 보기' : S.data.cases[next] ? '이어서 추리하기' : '사건 열기'}</a></div>
+      <a class="btn big" href="#case-${next}">${S.data.cases[next]?.solvedAt ? '결말 다시 보기' : S.data.cases[next] ? '이어서 추리하기' : '사건 열기'}</a>
+      ${newcomer ? `<p class="first">처음이신가요? <a href="#case-${TUTORIAL_ID}">연습 사건을 따라 하며 배우기</a></p>` : ''}</div>
     <div class="paper">${plan(pz, { path: decoPath(pz) })}</div></div></section>
   <section class="in"><h2>오늘의 세 사건</h2><ul class="cases">${list.map(id => { const z = puzzle(id), L = LEVELS[z.lv]; return `<li><a href="#case-${id}"><b>${L.name}</b><span><strong>${caseTitle(z)}</strong><small>${PLACES[z.place].name}, ${L.note}</small></span><em>${status(id)}</em></a></li>`; }).join('')}</ul>
-  ${last && !last.solvedAt ? `<p class="resume"><a href="#case-${S.data.last}">하던 사건 이어 하기: ${caseTitle(last.puzzle)}</a></p>` : ''}</section>
+  ${last && !last.solvedAt && !(newcomer && S.data.last === TUTORIAL_ID) ? `<p class="resume"><a href="#case-${S.data.last}">하던 사건 이어 하기: ${caseTitle(last.puzzle)}</a></p>` : ''}</section>
   <section class="in"><h2>더 풀고 싶다면</h2><p>난이도를 고르면 새 사건을 바로 만듭니다. 몇 번이든 됩니다.</p>
     <div class="row">${Object.entries(LEVELS).map(([lv, L]) => `<button class="btn line" data-act="free" data-lv="${lv}" data-k="free${lv}">${L.name} <small>${L.note}</small></button>`).join('')}</div></section>`;
 }
@@ -53,39 +58,63 @@ function decoPath(pz) {
 /* ---------- 사건 화면 ---------- */
 function casePage() {
   const c = cs(), pz = c.puzzle, over = !!c.solvedAt, { p, t } = ui, T = pz.sol[0].length, pl = PLACES[pz.place];
+  const learn = !over && ui.id === TUTORIAL_ID ? lesson(c, ui) : null, todo = learn?.todo;
+  const aimCell = learn?.wrong ?? (todo === 'cell' ? [learn.step.p, learn.step.t] : []);
   const D = over ? pz.sol.map(s => s.map(r => 1 << r)) : G.reachable(c);
   const mark = c.marks[p][t];
   const state = over ? [] : pl.rooms.map((_, r) => mark.x >> r & 1 ? 'no' : mark.v === r ? 'yes' : !(D[p][t] >> r & 1) ? 'far' : '');
   const where = D.map(row => single(row[t]) ? roomOf(row[t]) : -1);
-  const hintClue = ui.hint?.step?.index;
+  const hintClue = learn?.step?.clue ?? ui.hint?.step?.index;
   const cell = (q, u) => {
     const m = D[q][u], own = c.marks[q][u].v >= 0, sel = !over && q === p && u === t;
     const text = m === 0 ? '모순' : single(m) ? roomName(pz, roomOf(m)) : `<small>${count(m)}곳</small>`;
     const kind = m === 0 ? 'bad' : single(m) ? (own || over ? 'own' : 'auto') : 'open';
     const scene = u === pz.scene.t && single(m) && roomOf(m) === pz.scene.r ? ' scene' : '';
-    return `<td class="${sel ? 'sel' : ''}"><button class="${kind}${scene}" data-act="cell" data-p="${q}" data-t="${u}" data-k="cell${q}-${u}" aria-pressed="${sel}" aria-label="${hour(u)} ${personName(pz, q)}, ${m === 0 ? '모순' : single(m) ? roomName(pz, roomOf(m)) : `가능한 방 ${count(m)}곳`}">${text}</button></td>`;
+    const aim = q === aimCell[0] && u === aimCell[1];
+    return `<td class="${sel ? 'sel' : ''}${aim ? ' aim' : ''}"><button class="${kind}${scene}" data-act="cell" data-p="${q}" data-t="${u}" data-k="cell${q}-${u}" aria-pressed="${sel}" aria-label="${hour(u)} ${personName(pz, q)}, ${m === 0 ? '모순' : single(m) ? roomName(pz, roomOf(m)) : `가능한 방 ${count(m)}곳`}">${text}</button></td>`;
   };
   const table = `<table class="time"><caption class="sr">시각별 동선표</caption><thead><tr><th></th>${pz.sol[0].map((_, u) => `<th scope="col" class="${u === pz.scene.t ? 'when' : ''}"><button data-act="time" data-t="${u}" data-k="time${u}" aria-pressed="${u === t}">${hour(u)}</button></th>`).join('')}</tr></thead>
     <tbody>${pz.sol.map((_, q) => `<tr><th scope="row">${chip(pz, q)}<span>${personName(pz, q)}</span></th>${pz.sol[0].map((_, u) => cell(q, u)).join('')}</tr>`).join('')}</tbody></table>`;
-  const clues = `<ol class="clues" id="clues" tabindex="-1">${pz.clues.map((k, i) => `<li class="${i === hintClue ? 'hot' : ''}"><button data-act="strike" data-i="${i}" data-k="clue${i}" aria-pressed="${c.struck.includes(i)}">${clueText(pz, k)}</button></li>`).join('')}</ol>`;
+  // 힌트나 안내가 가리키는 단서는 거르기와 상관없이 보인다.
+  const hits = by => pz.clues.map((k, i) => [k, i]).filter(([k, i]) => i === hintClue || relates(k, by, p, t));
+  const by = over || learn ? 'all' : ui.by, list = hits(by);
+  const names = { all: '모두', cell: '고른 칸', person: personName(pz, p), time: hour(t) };
+  const filter = over || learn ? '' : `<div class="filter" role="group" aria-label="단서 거르기">${FILTERS.map(f => `<button data-act="by" data-by="${f}" data-k="by${f}" aria-pressed="${f === by}">${names[f]} <small>${hits(f).length}</small></button>`).join('')}</div>`;
+  const clues = !list.length ? '<p class="none">여기에 바로 걸린 단서는 없습니다. 이웃한 시각이나 다른 사람부터 살펴보세요.</p>' : `<ol class="clues" id="clues" tabindex="-1">${list.map(([k, i]) => `<li class="${i === hintClue ? 'hot' : ''}"><button data-act="strike" data-i="${i}" data-k="clue${i}" aria-pressed="${c.struck.includes(i)}">${clueText(pz, k)}</button></li>`).join('')}</ol>`;
   const L = LEVELS[pz.lv];
-  return `<section class="in case ${over ? 'over' : ''}">
-    <div class="title"><h1>${caseTitle(pz)}</h1><p><b>${L.name}</b> ${over ? starMarks(c.stars) : introText(pz)}</p></div>
+  return `<section class="in case ${over ? 'over' : ''}${learn ? 'learn' : ''}">
+    <div class="title"><h1>${caseTitle(pz)}</h1><p><b>${ui.id === TUTORIAL_ID ? '연습' : L.name}</b> ${over ? starMarks(c.stars) : introText(pz)}</p></div>${learn ? coach(pz, learn) : ''}
     <div class="board">
       <div class="tell">${over ? `${chip(pz, pz.culprit)} <b>${hour(t)}까지 범인의 발자국</b>` : `${chip(pz, p)} <span><b>${personName(pz, p)}</b> <small>${PEOPLE[pz.cast[p]].job}</small></span> <b class="at">${hour(t)}</b>`}
-        ${over ? `<button class="btn line" data-act="play" data-k="play">${ui.timer ? '멈추기' : '동선 재생'}</button>` : `<div class="seg" role="group" aria-label="표시 방법"><button data-act="mode" data-m="in" data-k="min" aria-pressed="${ui.mode === 'in'}">있었다</button><button data-act="mode" data-m="out" data-k="mout" aria-pressed="${ui.mode === 'out'}">없었다</button></div>`}</div>
-      <div class="paper">${plan(pz, { t, p: over ? pz.culprit : p, where, state, act: !over, path: over ? pz.sol[pz.culprit].slice(0, t + 1) : null })}</div>
+        ${over ? `<button class="btn line" data-act="play" data-k="play">${ui.timer ? '멈추기' : '동선 재생'}</button>` : `<div class="seg" role="group" aria-label="표시 방법"><button class="${todo === 'mode' && !learn.step.out ? 'aim' : ''}" data-act="mode" data-m="in" data-k="min" aria-pressed="${ui.mode === 'in'}">있었다</button><button class="${todo === 'mode' && learn.step.out ? 'aim' : ''}" data-act="mode" data-m="out" data-k="mout" aria-pressed="${ui.mode === 'out'}">없었다</button></div>`}</div>
+      <div class="paper">${plan(pz, { t, p: over ? pz.culprit : p, where, state, act: !over, aim: todo === 'room' ? learn.step.r : -1, path: over ? pz.sol[pz.culprit].slice(0, t + 1) : null })}</div>
       <p class="sr">문으로 이어진 방. ${doorsText(pl)}</p>
       ${table}
-      ${over ? '' : `<div class="row tools"><button class="btn line" data-act="undo" data-k="undo" ${ui.undo.length ? '' : 'disabled'}>되돌리기</button><button class="btn line" data-act="hint" data-k="hint">힌트</button><button class="btn" data-act="accuse" data-k="accuse">범인 지목</button></div><p class="tip">${c.marks.some(row => row.some(m => m.v >= 0 || m.x)) ? '<button class="quiet" data-act="reset" data-k="reset">표시 모두 지우기</button>' : '표에서 칸을 고르고 평면도의 방을 누르면 표시됩니다. <a href="#guide">푸는 방법</a>'}</p>`}
+      ${over ? '' : `<div class="row tools"><button class="btn line" data-act="undo" data-k="undo" ${ui.undo.length ? '' : 'disabled'}>되돌리기</button>${learn ? '' : '<button class="btn line" data-act="hint" data-k="hint">힌트</button>'}<button class="btn${learn?.done ? ' aim' : ''}" data-act="accuse" data-k="accuse">범인 지목</button></div><p class="tip">${c.marks.some(row => row.some(m => m.v >= 0 || m.x)) ? '<button class="quiet" data-act="reset" data-k="reset">표시 모두 지우기</button>' : '표에서 칸을 고르고 평면도의 방을 누르면 표시됩니다. <a href="#guide">푸는 방법</a>'}</p>`}
       ${S.durable ? '' : '<p class="warn">이 브라우저에서는 기록을 저장할 수 없어, 창을 닫으면 사라집니다.</p>'}
     </div>
     <div class="side${ui.all ? ' all' : ''}">${over ? ending(c) : ''}${over ? '' : hintBox(pz)}
-      <h2>단서 ${pz.clues.length}개 <small>${over ? '' : '다 쓴 단서는 눌러서 지워 두세요'}</small></h2>${over ? '' : `<button class="quiet only-m" data-act="all" data-k="all" aria-expanded="${ui.all}">${ui.all ? '한 줄로 접기' : '모두 펼치기'}</button>`}${clues}
+      <h2>단서 ${pz.clues.length}개 <small>${over ? '' : '다 쓴 단서는 눌러서 지워 두세요'}</small></h2>${over ? '' : `<button class="quiet only-m" data-act="all" data-k="all" aria-expanded="${ui.all}">${ui.all ? '한 줄로 접기' : '모두 펼치기'}</button>`}${filter}${clues}
 </div></section>`;
 }
 const count = m => { let n = 0; for (; m; m &= m - 1) n++; return n; };
 
+// 연습 사건의 안내 띠. 지금 누를 곳 하나만 알려 준다.
+function coach(pz, l) {
+  let body;
+  if (l.done) body = '<p>모두의 동선이 완성되었습니다. 8시 창고에 혼자 있던 사람은 누구인가요?</p><p class="do">“범인 지목”을 누르세요.</p>';
+  else if (l.wrong) { const [p, t] = l.wrong; body = `<p>단서와 맞지 않는 표시가 있습니다.</p><p class="do">되돌리기를 누르거나 ${personName(pz, p)}, ${hour(t)} 칸의 표시를 지우세요.</p>`; }
+  else {
+    const s = l.step, how = {
+      cell: `동선표에서 ${personName(pz, s.p)}, ${hour(s.t)} 칸을 누르세요.`,
+      mode: `“${s.out ? '없었다' : '있었다'}”를 고르세요.`,
+      room: `평면도에서 ${j(roomName(pz, s.r), '을')} 누르세요.`,
+    };
+    body = `<blockquote>${clueText(pz, pz.clues[s.clue])}</blockquote><p>${s.why}</p><p class="do">${how[l.todo]}</p>`;
+  }
+  const n = l.done ? LESSON.length : l.index ?? null;
+  return `<aside class="coach" id="coach">${body}${n === null ? '' : `<progress max="${LESSON.length}" value="${n}" aria-label="연습 진행"></progress>`}</aside>`;
+}
 function hintBox(pz) {
   const h = ui.hint;
   if (!h) return '';
@@ -106,12 +135,12 @@ function ending(c) {
   return `<aside class="end"><h2>${j(who, '이')} 가져갔습니다</h2>
     <p class="quote">“${endingText(pz)}”</p><p>${PEOPLE[pz.cast[pz.culprit]].job} ${j(who, '은')} ${s.map((r, t) => t && s[t - 1] === r ? null : `${hour(t)} ${roomName(pz, r)}`).filter(Boolean).join(', ')} 순으로 움직였습니다.</p>
     <p>${starMarks(c.stars)} ${why.join(', ')}</p>
-    <div class="row"><button class="btn" data-act="free" data-lv="${pz.lv}" data-k="again">같은 난이도 새 사건</button><a class="btn line" href="#home">사건 목록</a></div></aside>`;
+    <div class="row">${ui.id === TUTORIAL_ID ? `<a class="btn" href="#case-d-${S.dayKey()}-easy">오늘의 산책 사건 풀기</a><button class="btn line" data-act="relearn" data-k="relearn">다시 연습하기</button>` : `<button class="btn" data-act="free" data-lv="${pz.lv}" data-k="again">같은 난이도 새 사건</button>`}<a class="btn line" href="#home">사건 목록</a></div></aside>`;
 }
 
 /* ---------- 기록 ---------- */
 function records() {
-  const all = Object.entries(S.data.cases), done = all.filter(([, c]) => c.solvedAt).sort((a, b) => b[1].solvedAt - a[1].solvedAt);
+  const done = S.solvedCases(S.data.cases).sort((a, b) => b[1].solvedAt - a[1].solvedAt);
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - i); return S.dayKey(d); });
   const lv = Object.keys(LEVELS);
   return `<section class="in"><h1>사건 기록</h1>
@@ -132,9 +161,9 @@ function guide() {
     <div class="paper">${plan(DEMO, { t: 2, where: [2, 4, 4], path: [0, 1, 2] })}</div>
     <p>나래는 6시 현관, 7시 식당, 8시 부엌으로 움직였습니다. 느낌표가 붙은 방이 물건이 사라진 곳입니다.</p>
     <h2>움직임의 규칙</h2><p>한 시각이 지날 때마다 사람은 그 방에 머물거나, 문으로 이어진 옆방으로 한 번만 옮깁니다. 현관에서 부엌까지는 두 시각이 걸리지요. 갈 수 없는 방에는 빗금이 저절로 쳐집니다.</p>
-    <h2>표시하는 순서</h2><ol><li>동선표에서 사람과 시각이 만나는 칸을 고릅니다.</li><li>“있었다”나 “없었다”를 고르고 평면도의 방을 누릅니다. 한 번 더 누르면 지워집니다.</li><li>칸의 “3곳”은 아직 가능한 방의 수입니다. 하나만 남으면 흐린 글씨로 방 이름이 나옵니다.</li><li>확신이 서면 범인을 지목합니다. 찍지 않아도 끝까지 풀 수 있는 사건만 나옵니다.</li></ol>
+    <h2>표시하는 순서</h2><ol><li>동선표에서 사람과 시각이 만나는 칸을 고릅니다.</li><li>“있었다”나 “없었다”를 고르고 평면도의 방을 누릅니다. 한 번 더 누르면 지워집니다.</li><li>칸의 “3곳”은 아직 가능한 방의 수입니다. 하나만 남으면 흐린 글씨로 방 이름이 나옵니다.</li><li>단서가 많으면 “고른 칸”, 사람, 시각으로 걸러 봅니다. “고른 칸”은 그 칸에 바로 걸린 단서만 남깁니다.</li><li>확신이 서면 범인을 지목합니다. 찍지 않아도 끝까지 풀 수 있는 사건만 나옵니다.</li></ol>
     <h2>별 세 개</h2><ul><li>범인을 맞히면 하나</li><li>첫 지목에 맞히면 하나 더</li><li>힌트 없이 모두의 동선까지 완성하면 하나 더</li></ul>
-    <p><a class="btn" href="#case-d-${S.dayKey()}-easy">오늘의 산책 사건으로 연습하기</a></p><p><small>버전 ${VERSION}</small></p></section>`;
+    <div class="row"><a class="btn" href="#case-${TUTORIAL_ID}">연습 사건 따라 하기</a><a class="btn line" href="#case-d-${S.dayKey()}-easy">오늘의 산책 사건 풀기</a></div><p><small>버전 ${VERSION}</small></p></section>`;
 }
 
 /* ---------- 그리기와 이동 ---------- */
@@ -142,16 +171,16 @@ let shown = '';
 function render(fresh = false) {
   const k = document.activeElement?.dataset?.k, strip = $('clues')?.scrollLeft ?? 0;
   const route = location.hash.slice(1) || 'home', id = route.startsWith('case-') ? route.slice(5) : '';
-  if (ID_PATTERN.test(id) && ui.id !== id) {
+  if (S.knownId(id) && ui.id !== id) {
     stop();
-    try { const c = S.openCase(puzzle(id)); Object.assign(ui, { id, p: 0, t: c.solvedAt ? c.puzzle.scene.t : 0, mode: 'in', undo: [], hint: null, deep: false }); } catch { ui.id = null; }
+    try { const c = S.openCase(puzzle(id)); Object.assign(ui, { id, p: 0, t: c.solvedAt ? c.puzzle.scene.t : id === TUTORIAL_ID ? 1 : 0, by: 'all', mode: 'in', undo: [], hint: null, deep: false }); } catch { ui.id = null; }
   }
   const page = id && ui.id === id ? 'case' : ['records', 'guide'].includes(route) ? route : 'home';
   if (page !== 'case') { stop(); ui.id = null; }
   app.innerHTML = { home, records, guide, case: casePage }[page]();
   document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('data-on', a.hash === `#${page === 'case' ? 'home' : page}`));
   if (page + id !== shown || fresh) { shown = page + id; scrollTo(0, 0); ui.note = ''; }
-  else { if ($('clues')) $('clues').scrollLeft = strip; if (k) app.querySelector(`[data-k="${k}"]`)?.focus({ preventScroll: true }); }
+  else { if ($('clues')) $('clues').scrollLeft = strip; if (k) app.querySelector(`[data-k="${k}"]`)?.focus({ preventScroll: true }); if ($('coach')) app.querySelector('.aim,.aimbox')?.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); }
 }
 function stop() { clearInterval(ui.timer); ui.timer = 0; }
 function play() {
@@ -177,6 +206,8 @@ const acts = {
   cell: d => { ui.p = +d.p; ui.t = +d.t; if (cs().solvedAt) stop(); render(); },
   time: d => { ui.t = +d.t; if (cs().solvedAt) stop(); render(); },
   all: () => { ui.all = !ui.all; render(); },
+  by: d => { ui.by = d.by; if ($('clues')) $('clues').scrollLeft = 0; render(); },
+  relearn: () => { S.dropCase(TUTORIAL_ID); ui.id = null; render(true); },
   mode: d => { ui.mode = d.m; render(); },
   room: d => { const c = cs(); if (c.solvedAt) return; snap(); (ui.mode === 'in' ? G.place : G.exclude)(c, ui.p, ui.t, +d.r); changed(); },
   strike: d => { const c = cs(), i = +d.i; if (c.solvedAt) return; snap(); c.struck = c.struck.includes(i) ? c.struck.filter(x => x !== i) : [...c.struck, i]; S.save(); render(); },
@@ -229,5 +260,5 @@ function start(kept) {
   if (kept?.ui && kept.ui.id === ui.id) { Object.assign(ui, kept.ui, { timer: 0 }); render(); }
 }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ data: S.data, ui: { id: ui.id, p: ui.p, t: ui.t, mode: ui.mode, undo: ui.undo.slice(-20), paste: ui.paste } }));
+hot?.snapshot?.(() => ({ data: S.data, ui: { id: ui.id, p: ui.p, t: ui.t, mode: ui.mode, by: ui.by, undo: ui.undo.slice(-20), paste: ui.paste } }));
 if (hot?.ready) hot.ready(start); else start(hot?.data);

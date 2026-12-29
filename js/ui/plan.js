@@ -77,6 +77,7 @@ export function plan(pz, opt = {}) {
   return `<svg class="plan" viewBox="0 0 368 248" ${act ? `role="group"` : 'role="img"'} aria-label="${pl.name} 평면도${t === undefined ? '' : ', ' + hour(t)}">
     <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v7" class="hatchline"/></pattern></defs>
     ${rooms}<path class="wall" d="${boxes.map(b => `M${b.x} ${b.y}h${b.w}v${b.h}h${-b.w}z`).join('')}"/>
+    ${opt.aim >= 0 ? `<rect class="aimbox" x="${boxes[opt.aim].x + 5}" y="${boxes[opt.aim].y + 5}" width="${boxes[opt.aim].w - 10}" height="${boxes[opt.aim].h - 10}"/>` : ''}
     <path class="door" d="${doors.map(d => d.d).join('')}"/>${path ? trail(pl, path) : ''}</svg>`;
 }
 export const doorsText = pl => pl.rooms.map((r, i) => `${j(r.name, '은')} ${pl.doors.filter(d => d.includes(i)).map(d => pl.rooms[d[0] === i ? d[1] : d[0]].name).join(', ')}`).join('. ');

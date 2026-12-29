@@ -1,6 +1,7 @@
 // 저장소. 브라우저 저장이 막혀도 메모리로 계속 작동한다.
 import { validPuzzle } from './engine/validate.js';
 import { ID_PATTERN } from './engine/generator.js';
+import { TUTORIAL, TUTORIAL_ID } from './data/tutorial.js';
 
 export const KEY = 'baljaguk';
 export const SCHEMA = 1;
@@ -9,6 +10,9 @@ const empty = () => ({ schema: SCHEMA, cases: {}, last: null, seenGuide: false }
 // 옛 형식을 새 형식으로 바꾸는 함수들. MIGRATIONS[n]은 n판을 n+1판으로 바꾼다.
 const MIGRATIONS = {};
 
+export const knownId = id => id === TUTORIAL_ID || ID_PATTERN.test(id);
+// 기록과 별은 연습 사건을 빼고 센다.
+export const solvedCases = cases => Object.entries(cases).filter(([id, c]) => id !== TUTORIAL_ID && c.solvedAt);
 const int = (v, lo, hi, or) => Number.isInteger(v) && v >= lo && v <= hi ? v : or;
 export function normalize(raw) {
   if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.schema) || raw.schema > SCHEMA || raw.schema < 1) return null;
@@ -17,7 +21,9 @@ export function normalize(raw) {
   const out = empty();
   out.seenGuide = !!d.seenGuide;
   for (const [id, c] of Object.entries(d.cases || {})) {
-    if (!ID_PATTERN.test(id) || !c || c.puzzle?.id !== id || !validPuzzle(c.puzzle)) continue;
+    if (!knownId(id) || !c || c.puzzle?.id !== id || !validPuzzle(c.puzzle)) continue;
+    // 연습 사건의 내용이 바뀌었으면 옛 연습은 안내와 맞지 않으므로 새로 시작하게 한다.
+    if (id === TUTORIAL_ID && JSON.stringify(c.puzzle) !== JSON.stringify(TUTORIAL)) continue;
     const pz = c.puzzle, T = pz.sol[0].length, R = 16;
     out.cases[id] = {
       puzzle: pz,
@@ -75,6 +81,8 @@ export function openCase(puzzle) {
   save();
   return data.cases[id];
 }
+
+export function dropCase(id) { delete data.cases[id]; if (data.last === id) data.last = null; save(); }
 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // 그날의 사건을 그날 푼 날만 이어서 센다. 오늘 아직 안 풀었으면 어제부터 센다.
