@@ -1,0 +1,2 @@
+# ClaudeAuto
+Auto Project
