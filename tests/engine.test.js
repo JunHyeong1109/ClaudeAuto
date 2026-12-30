@@ -4,6 +4,8 @@ import { generate, measure } from '../js/engine/generator.js';
 import { countSolutions, holds, closeMoves, copy, single, fullDomains, nextStep, applyStep, roomOf } from '../js/engine/solver.js';
 import { PLACES, reachMasks } from '../js/data/places.js';
 import { clueText, stepText, introText, endingText } from '../js/engine/text.js';
+import { createHash } from 'node:crypto';
+import { LEVELS } from '../js/data/story.js';
 import { j } from '../js/engine/josa.js';
 
 const N = Number(process.env.CASES || 40);
@@ -29,6 +31,12 @@ test('평면도: 방이 겹치지 않고 빈틈이 없으며 문은 맞닿은 �
   }
 });
 test('같은 이름이면 같은 사건', () => assert.deepEqual(generate('d-2026-12-29-mid'), generate('d-2026-12-29-mid')));
+const GOLDEN = [[1, '3c42725d59250a1e'], [1, 'ee1b165f682f05f3'], [2, 'a54efa340ac36fa2']];
+// 생성 방식을 고치면서 gen을 올리지 않으면 이미 나간 사건이 몰래 바뀐다.
+test('판을 올리지 않은 난이도의 사건은 그대로다', () => {
+  const sum = lv => createHash('sha256').update(JSON.stringify(Array.from({ length: 20 }, (_, i) => generate(`f-g${i}-${lv}`)))).digest('hex').slice(0, 16);
+  assert.deepEqual(['easy', 'mid', 'hard'].map(lv => [LEVELS[lv].gen, sum(lv)]), GOLDEN);
+});
 for (const [lv, list] of sets) {
   test(`${lv}: 단서가 참이고 추론만으로 풀린다`, () => {
     let steps = 0, clues = 0;
@@ -51,6 +59,7 @@ for (const [lv, list] of sets) {
       }
       D.forEach((row, p) => row.forEach((mask, t) => assert.ok(single(mask) && roomOf(mask) === pz.sol[p][t])));
     }
+    if (lv === 'hard') assert.ok(clues / list.length < 20, '미궁의 평균 단서는 20개보다 적어야 한다');
     console.log(`${lv}: 평균 단서 ${(clues / list.length).toFixed(1)}개, 추론 ${(steps / list.length).toFixed(1)}걸음`);
   });
 }

@@ -12,10 +12,12 @@ export const PEOPLE = [
 export const ITEMS = [
   '은방울', '낡은 지도', '파란 찻잔', '태엽 새', '유리 등잔', '놋쇠 나침반', '자개 상자', '나무 오리', '별무늬 접시', '종이 연',
 ];
+// sample: 단서를 하나 고를 때 견주는 후보 수(클수록 단서가 적다), tries: 만들어 보고 고르는 벌 수
+// gen: 생성 방식의 판. 이 난이도에서 같은 이름의 사건 내용이 달라지게 고치면 올린다.
 export const LEVELS = {
-  easy: { name: '산책', note: '3명, 네 시각', people: 3, times: 4, places: ['teahouse', 'postoffice'], direct: 2, sample: 30 },
-  mid: { name: '탐문', note: '4명, 다섯 시각', people: 4, times: 5, places: ['inn', 'library'], direct: 3, sample: 40 },
-  hard: { name: '미궁', note: '5명, 여섯 시각', people: 5, times: 6, places: ['theater', 'lighthouse'], direct: 3, sample: 40 },
+  easy: { name: '산책', note: '3명, 네 시각', people: 3, times: 4, places: ['teahouse', 'postoffice'], direct: 2, sample: 30, tries: 5, gen: 1 },
+  mid: { name: '탐문', note: '4명, 다섯 시각', people: 4, times: 5, places: ['inn', 'library'], direct: 3, sample: 40, tries: 5, gen: 1 },
+  hard: { name: '미궁', note: '5명, 여섯 시각', people: 5, times: 6, places: ['theater', 'lighthouse'], direct: 3, sample: 250, tries: 4, gen: 2 },
 };
 export const FIRST_HOUR = 6;
 export const hour = t => `${FIRST_HOUR + t}시`;
