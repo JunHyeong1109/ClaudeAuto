@@ -5,7 +5,7 @@ import { TUTORIAL, TUTORIAL_ID } from './data/tutorial.js';
 
 export const KEY = 'baljaguk';
 export const SCHEMA = 1;
-const empty = () => ({ schema: SCHEMA, cases: {}, last: null, seenGuide: false });
+const empty = () => ({ schema: SCHEMA, cases: {}, last: null, seenGuide: false, cells: 'map' });
 
 // 옛 형식을 새 형식으로 바꾸는 함수들. MIGRATIONS[n]은 n판을 n+1판으로 바꾼다.
 const MIGRATIONS = {};
@@ -20,6 +20,7 @@ export function normalize(raw) {
   while (d.schema < SCHEMA) d = { ...MIGRATIONS[d.schema](d), schema: d.schema + 1 };
   const out = empty();
   out.seenGuide = !!d.seenGuide;
+  out.cells = d.cells === 'count' ? 'count' : 'map'; // 동선표 칸에 보일 것. 0.3.0에서 더했고 없으면 작은 평면도
   for (const [id, c] of Object.entries(d.cases || {})) {
     if (!knownId(id) || !c || c.puzzle?.id !== id || !validPuzzle(c.puzzle)) continue;
     // 연습 사건의 내용이 바뀌었으면 옛 연습은 안내와 맞지 않으므로 새로 시작하게 한다.

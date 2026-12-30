@@ -80,4 +80,6 @@ export function plan(pz, opt = {}) {
     ${opt.aim >= 0 ? `<rect class="aimbox" x="${boxes[opt.aim].x + 5}" y="${boxes[opt.aim].y + 5}" width="${boxes[opt.aim].w - 10}" height="${boxes[opt.aim].h - 10}"/>` : ''}
     <path class="door" d="${doors.map(d => d.d).join('')}"/>${path ? trail(pl, path) : ''}</svg>`;
 }
+// 동선표 칸에 넣는 작은 평면도. 아직 가능한 방만 칠하고, 하나도 좁히지 못한 칸은 흐리게 둔다.
+export const mini = (pl, mask) => `<svg class="mini${mask === (1 << pl.rooms.length) - 1 ? ' all' : ''}" viewBox="-.2 -.2 12.4 8.4" aria-hidden="true">${pl.rooms.map(({ rect: [x, y, w, h] }, r) => `<rect${mask >> r & 1 ? ' class="can"' : ''} x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('')}</svg>`;
 export const doorsText = pl => pl.rooms.map((r, i) => `${j(r.name, '은')} ${pl.doors.filter(d => d.includes(i)).map(d => pl.rooms[d[0] === i ? d[1] : d[0]].name).join(', ')}`).join('. ');

@@ -55,7 +55,7 @@ test('연습 사건은 저장되지만 기록 수에는 들지 않고, 내용이
 test('0.1.0에서 저장한 기록을 그대로 읽는다', () => {
   const puzzle = generate('d-2026-12-29-easy');
   const old = { schema: 1, cases: { [puzzle.id]: { puzzle, marks: puzzle.sol.map(s => s.map(() => ({ v: -1, x: 2 }))), struck: [1], hints: 1, misses: 0, startedAt: 1, solvedAt: 0, stars: 0 } }, last: puzzle.id, seenGuide: false };
-  assert.deepEqual(S.normalize(JSON.parse(JSON.stringify(old))), old);
+  assert.deepEqual(S.normalize(JSON.parse(JSON.stringify(old))), { ...old, cells: 'map' }); // cells는 0.3.0에서 더한 보기 설정
 });
 test('단서 거르기: "고른 칸"은 그 칸을 좁힐 수 있는 단서를 빠뜨리지 않는다', () => {
   for (const lv of ['easy', 'mid', 'hard']) for (let n = 0; n < 8; n++) {

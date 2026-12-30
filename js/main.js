@@ -8,7 +8,7 @@ import { PEOPLE, LEVELS, hour } from './data/story.js';
 import { TUTORIAL, TUTORIAL_ID, LESSON } from './data/tutorial.js';
 import { lesson } from './lesson.js';
 import { VERSION } from './version.js';
-import { plan, doorsText } from './ui/plan.js';
+import { plan, mini, doorsText } from './ui/plan.js';
 import * as G from './game.js';
 import * as S from './store.js';
 
@@ -67,11 +67,11 @@ function casePage() {
   const hintClue = learn?.step?.clue ?? ui.hint?.step?.index;
   const cell = (q, u) => {
     const m = D[q][u], own = c.marks[q][u].v >= 0, sel = !over && q === p && u === t;
-    const text = m === 0 ? '모순' : single(m) ? roomName(pz, roomOf(m)) : `<small>${count(m)}곳</small>`;
+    const text = m === 0 ? '모순' : single(m) ? roomName(pz, roomOf(m)) : S.data.cells === 'count' ? `<small>${count(m)}곳</small>` : mini(pl, m);
     const kind = m === 0 ? 'bad' : single(m) ? (own || over ? 'own' : 'auto') : 'open';
     const scene = u === pz.scene.t && single(m) && roomOf(m) === pz.scene.r ? ' scene' : '';
     const aim = q === aimCell[0] && u === aimCell[1];
-    return `<td class="${sel ? 'sel' : ''}${aim ? ' aim' : ''}"><button class="${kind}${scene}" data-act="cell" data-p="${q}" data-t="${u}" data-k="cell${q}-${u}" aria-pressed="${sel}" aria-label="${hour(u)} ${personName(pz, q)}, ${m === 0 ? '모순' : single(m) ? roomName(pz, roomOf(m)) : `가능한 방 ${count(m)}곳`}">${text}</button></td>`;
+    return `<td class="${sel ? 'sel' : ''}${aim ? ' aim' : ''}"><button class="${kind}${scene}" data-act="cell" data-p="${q}" data-t="${u}" data-k="cell${q}-${u}" aria-pressed="${sel}" aria-label="${hour(u)} ${personName(pz, q)}, ${m === 0 ? '모순' : single(m) ? roomName(pz, roomOf(m)) : `가능한 방 ${count(m)}곳${count(m) < 4 ? ', ' + pl.rooms.filter((_, r) => m >> r & 1).map(r => r.name).join(' ') : ''}`}">${text}</button></td>`;
   };
   const table = `<table class="time"><caption class="sr">시각별 동선표</caption><thead><tr><th></th>${pz.sol[0].map((_, u) => `<th scope="col" class="${u === pz.scene.t ? 'when' : ''}"><button data-act="time" data-t="${u}" data-k="time${u}" aria-pressed="${u === t}">${hour(u)}</button></th>`).join('')}</tr></thead>
     <tbody>${pz.sol.map((_, q) => `<tr><th scope="row">${chip(pz, q)}<span>${personName(pz, q)}</span></th>${pz.sol[0].map((_, u) => cell(q, u)).join('')}</tr>`).join('')}</tbody></table>`;
@@ -90,6 +90,7 @@ function casePage() {
       <div class="paper">${plan(pz, { t, p: over ? pz.culprit : p, where, state, act: !over, aim: todo === 'room' ? learn.step.r : -1, path: over ? pz.sol[pz.culprit].slice(0, t + 1) : null })}</div>
       <p class="sr">문으로 이어진 방. ${doorsText(pl)}</p>
       ${table}
+      ${over || learn ? '' : `<div class="view" role="group" aria-label="빈칸에 보일 것"><span>빈칸</span>${[['map', '가능한 방'], ['count', '남은 수']].map(([v, name]) => `<button data-act="cells" data-v="${v}" data-k="cells${v}" aria-pressed="${S.data.cells === v}">${name}</button>`).join('')}</div>`}
       ${over ? '' : `<div class="row tools"><button class="btn line" data-act="undo" data-k="undo" ${ui.undo.length ? '' : 'disabled'}>되돌리기</button>${learn ? '' : '<button class="btn line" data-act="hint" data-k="hint">힌트</button>'}<button class="btn${learn?.done ? ' aim' : ''}" data-act="accuse" data-k="accuse">범인 지목</button></div><p class="tip">${c.marks.some(row => row.some(m => m.v >= 0 || m.x)) ? '<button class="quiet" data-act="reset" data-k="reset">표시 모두 지우기</button>' : '표에서 칸을 고르고 평면도의 방을 누르면 표시됩니다. <a href="#guide">푸는 방법</a>'}</p>`}
       ${S.durable ? '' : '<p class="warn">이 브라우저에서는 기록을 저장할 수 없어, 창을 닫으면 사라집니다.</p>'}
     </div>
@@ -161,7 +162,7 @@ function guide() {
     <div class="paper">${plan(DEMO, { t: 2, where: [2, 4, 4], path: [0, 1, 2] })}</div>
     <p>나래는 6시 현관, 7시 식당, 8시 부엌으로 움직였습니다. 느낌표가 붙은 방이 물건이 사라진 곳입니다.</p>
     <h2>움직임의 규칙</h2><p>한 시각이 지날 때마다 사람은 그 방에 머물거나, 문으로 이어진 옆방으로 한 번만 옮깁니다. 현관에서 부엌까지는 두 시각이 걸리지요. 갈 수 없는 방에는 빗금이 저절로 쳐집니다.</p>
-    <h2>표시하는 순서</h2><ol><li>동선표에서 사람과 시각이 만나는 칸을 고릅니다.</li><li>“있었다”나 “없었다”를 고르고 평면도의 방을 누릅니다. 한 번 더 누르면 지워집니다.</li><li>칸의 “3곳”은 아직 가능한 방의 수입니다. 하나만 남으면 흐린 글씨로 방 이름이 나옵니다.</li><li>단서가 많으면 “고른 칸”, 사람, 시각으로 걸러 봅니다. “고른 칸”은 그 칸에 바로 걸린 단서만 남깁니다.</li><li>확신이 서면 범인을 지목합니다. 찍지 않아도 끝까지 풀 수 있는 사건만 나옵니다.</li></ol>
+    <h2>표시하는 순서</h2><ol><li>동선표에서 사람과 시각이 만나는 칸을 고릅니다.</li><li>“있었다”나 “없었다”를 고르고 평면도의 방을 누릅니다. 한 번 더 누르면 지워집니다.</li><li>빈칸의 작은 평면도에는 아직 가능한 방만 칠해져 있습니다. 하나만 남으면 흐린 글씨로 방 이름이 나옵니다. 표 아래에서 “남은 수”로 바꿔 볼 수도 있습니다.</li><li>단서가 많으면 “고른 칸”, 사람, 시각으로 걸러 봅니다. “고른 칸”은 그 칸에 바로 걸린 단서만 남깁니다.</li><li>확신이 서면 범인을 지목합니다. 찍지 않아도 끝까지 풀 수 있는 사건만 나옵니다.</li></ol>
     <h2>별 세 개</h2><ul><li>범인을 맞히면 하나</li><li>첫 지목에 맞히면 하나 더</li><li>힌트 없이 모두의 동선까지 완성하면 하나 더</li></ul>
     <div class="row"><a class="btn" href="#case-${TUTORIAL_ID}">연습 사건 따라 하기</a><a class="btn line" href="#case-d-${S.dayKey()}-easy">오늘의 산책 사건 풀기</a></div><p><small>버전 ${VERSION}</small></p></section>`;
 }
@@ -207,6 +208,7 @@ const acts = {
   time: d => { ui.t = +d.t; if (cs().solvedAt) stop(); render(); },
   all: () => { ui.all = !ui.all; render(); },
   by: d => { ui.by = d.by; if ($('clues')) $('clues').scrollLeft = 0; render(); },
+  cells: d => { S.data.cells = d.v; S.save(); render(); },
   relearn: () => { S.dropCase(TUTORIAL_ID); ui.id = null; render(true); },
   mode: d => { ui.mode = d.m; render(); },
   room: d => { const c = cs(); if (c.solvedAt) return; snap(); (ui.mode === 'in' ? G.place : G.exclude)(c, ui.p, ui.t, +d.r); changed(); },

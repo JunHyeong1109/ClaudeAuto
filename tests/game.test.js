@@ -73,3 +73,9 @@ test('0.2.0에서 하던 미궁은 새 생성 방식 뒤에도 문제와 표시�
   assert.deepEqual(c.marks, marks);
   assert.deepEqual([c.struck, c.hints, S.data.last], [[2], 1, old.id]);
 });
+test('빈칸 보기 설정은 저장되고, 설정이 없던 옛 기록은 작은 평면도로 읽는다', () => {
+  assert.equal(S.normalize({ schema: 1, cases: {} }).cells, 'map');
+  assert.equal(S.normalize({ schema: 1, cases: {}, cells: '<b>' }).cells, 'map');
+  S.data.cells = 'count'; S.save(); S.load();
+  assert.equal(S.data.cells, 'count');
+});
