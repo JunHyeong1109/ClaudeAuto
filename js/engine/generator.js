@@ -1,9 +1,8 @@
 import { makeRng } from './rng.js';
 import { PLACES, reachMasks } from '../data/places.js';
 import { PEOPLE, ITEMS, LEVELS } from '../data/story.js';
-import { fullDomains, propagate, closeMoves, copy, solved, holds, nextStep, applyStep, single, bits } from './solver.js';
+import { fullDomains, propagate, closeMoves, copy, solved, holds, nextStep, applyStep, single, bits, prune } from './solver.js';
 
-export const GEN_VERSION = 1;
 const WEIGHT = { at: 2, went: 3, not: 1, meet: 4, apart: 1.5, stay: 3, move: 1.5, alone: 2, count: 3.5, visits: 3 };
 
 // 사건 이름(id)만으로 언제나 같은 사건을 만든다.
@@ -13,11 +12,11 @@ export const ID_PATTERN = /^(d-\d{4}-\d{2}-\d{2}|f-[a-z0-9]{1,12})-(easy|mid|har
 export function generate(id) {
   const match = ID_PATTERN.exec(id);
   if (!match) throw new Error('사건 이름을 알 수 없습니다');
-  const rng = makeRng(`${GEN_VERSION}:${id}`);
-  const lv = match[2];
+  const lv = match[2], { gen, tries: want } = LEVELS[lv];
+  const rng = makeRng(`${gen}:${id}`);
   let best = null;
   // 여러 벌을 만들어 단서가 적으면서 범인이 늦게 드러나는 사건을 고른다.
-  for (let made = 0, tries = 0; made < 5 && tries < 200; tries++) {
+  for (let made = 0, tries = 0; made < want && tries < 200; tries++) {
     const p = attempt(rng, lv);
     if (!p) continue;
     made++;
@@ -26,7 +25,7 @@ export function generate(id) {
     if (!best || score > best.score) best = { score, p, steps };
   }
   if (!best) throw new Error('사건을 만들지 못했습니다');
-  return { v: GEN_VERSION, id, lv, steps: best.steps, ...best.p };
+  return { v: gen, id, lv, steps: best.steps, ...best.p };
 }
 
 const isDirect = c => c.k === 'at' || c.k === 'went';
@@ -69,12 +68,14 @@ function attempt(rng, lv) {
   while (!solved(D)) {
     rest = rest.filter(c => (!isDirect(c) || direct < L.direct) && !clues.includes(c));
     let top = null;
+    const now = left(D);
     for (const c of rest.slice(0, L.sample)) {
+      if (!prune(c, D).length) continue; // 지금 줄이는 칸이 없으면 이어지는 추론도 없다
       const after = left(propagate(copy(D), [...clues, c], reach));
       if (!top || after < top.after) top = { c, after };
     }
-    if (!top) return null;
-    if (top.after >= left(D)) { rest = rest.slice(L.sample); continue; }
+    if (!rest.length) return null;
+    if (!top || top.after >= now) { rest = rest.slice(L.sample); continue; }
     clues.push(top.c);
     if (isDirect(top.c)) direct++;
     propagate(D, clues, reach);

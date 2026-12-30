@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generate } from '../js/engine/generator.js';
@@ -59,4 +60,16 @@ test('연속 기록은 그날 푼 오늘의 사건만 센다', () => {
   };
   assert.equal(S.streak(cases, new Date(2026, 11, 29)), 2);
   assert.equal(S.streak(cases, new Date(2026, 11, 31)), 0);
+});
+test('0.2.0에서 하던 미궁은 새 생성 방식 뒤에도 문제와 표시가 그대로다', () => {
+  const old = JSON.parse(readFileSync(new URL('./fixtures/hard-gen1.json', import.meta.url)));
+  assert.notDeepEqual(generate(old.id).clues, old.clues);
+  const marks = old.sol.map(s => s.map(() => ({ v: -1, x: 0 })));
+  marks[0][1].v = old.sol[0][1];
+  mem[S.KEY] = JSON.stringify({ schema: 1, cases: { [old.id]: { puzzle: old, marks, struck: [2], hints: 1, misses: 0, startedAt: 5, solvedAt: 0, stars: 0 } }, last: old.id, seenGuide: false });
+  S.load();
+  const c = S.data.cases[old.id];
+  assert.deepEqual(c.puzzle, old);
+  assert.deepEqual(c.marks, marks);
+  assert.deepEqual([c.struck, c.hints, S.data.last], [[2], 1, old.id]);
 });
