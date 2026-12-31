@@ -1,6 +1,6 @@
 {
   "name": "baljaguk",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "발자국 - 동선을 되짚는 추리 수첩",

@@ -9,6 +9,9 @@ import { TUTORIAL, TUTORIAL_ID, LESSON } from './data/tutorial.js';
 import { lesson } from './lesson.js';
 import { VERSION } from './version.js';
 import { plan, mini, doorsText } from './ui/plan.js';
+import { esc, starMarks, chip } from './ui/bits.js';
+import { villagePage, peoplePage, storyIntro } from './ui/village.js';
+import { storyOf, storyPuzzle, unlocked, nextStory } from './village.js';
 import * as G from './game.js';
 import * as S from './store.js';
 
@@ -18,13 +21,10 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 // 화면에만 필요한 상태
 const ui = { id: null, p: 0, t: 0, mode: 'in', undo: [], hint: null, deep: false, all: false, by: 'all', timer: 0, note: '', paste: '' };
 const made = new Map();
-const puzzle = id => id === TUTORIAL_ID ? TUTORIAL : S.data.cases[id]?.puzzle ?? (made.has(id) || made.set(id, generate(id)), made.get(id));
+const puzzle = id => id === TUTORIAL_ID ? TUTORIAL : S.data.cases[id]?.puzzle ?? storyPuzzle(id) ?? (made.has(id) || made.set(id, generate(id)), made.get(id));
 const cs = () => S.data.cases[ui.id];
-const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const say = s => { $('live').textContent = s; };
-const starMarks = (n, label = true) => `<span class="stars" ${label ? `role="img" aria-label="별 ${n}개"` : 'aria-hidden="true"'}>${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 const dateText = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }); };
-const chip = (pz, p) => `<span class="chip c${pz.cast[p]}" aria-hidden="true">${personName(pz, p)[0]}</span>`;
 
 /* ---------- 첫 화면 ---------- */
 function home() {
@@ -42,8 +42,14 @@ function home() {
     <div class="paper">${plan(pz, { path: decoPath(pz) })}</div></div></section>
   <section class="in"><h2>오늘의 세 사건</h2><ul class="cases">${list.map(id => { const z = puzzle(id), L = LEVELS[z.lv]; return `<li><a href="#case-${id}"><b>${L.name}</b><span><strong>${caseTitle(z)}</strong><small>${PLACES[z.place].name}, ${L.note}</small></span><em>${status(id)}</em></a></li>`; }).join('')}</ul>
   ${last && !last.solvedAt && !(newcomer && S.data.last === TUTORIAL_ID) ? `<p class="resume"><a href="#case-${S.data.last}">하던 사건 이어 하기: ${caseTitle(last.puzzle)}</a></p>` : ''}</section>
+  ${storyCard()}
   <section class="in"><h2>더 풀고 싶다면</h2><p>난이도를 고르면 새 사건을 바로 만듭니다. 몇 번이든 됩니다.</p>
     <div class="row">${Object.entries(LEVELS).map(([lv, L]) => `<button class="btn line" data-act="free" data-lv="${lv}" data-k="free${lv}">${L.name} <small>${L.note}</small></button>`).join('')}</div></section>`;
+}
+function storyCard() {
+  const s = nextStory(S.data.cases), first = s?.i === 0 && s.chapter.no === 1;
+  return `<section class="in"><h2>마을 이야기</h2>${s ? `<p>${first ? s.chapter.intro : s.before}</p>` : '<p>지금까지 나온 이야기를 모두 풀었습니다. 마을과 사람들을 다시 둘러볼 수 있습니다.</p>'}
+    <div class="row"><a class="btn line" href="#village">${!s ? '마을 둘러보기' : first ? `${s.chapter.no}장 ‘${s.chapter.title}’ 시작하기` : `${s.when} 이야기로 가기`}</a></div></section>`;
 }
 // 첫 화면 장식용 발자국. 정답과 관계없이 방 번호 순으로 이어지는 길을 걷는다.
 function decoPath(pz) {
@@ -81,9 +87,9 @@ function casePage() {
   const names = { all: '모두', cell: '고른 칸', person: personName(pz, p), time: hour(t) };
   const filter = over || learn ? '' : `<div class="filter" role="group" aria-label="단서 거르기">${FILTERS.map(f => `<button data-act="by" data-by="${f}" data-k="by${f}" aria-pressed="${f === by}">${names[f]} <small>${hits(f).length}</small></button>`).join('')}</div>`;
   const clues = !list.length ? '<p class="none">여기에 바로 걸린 단서는 없습니다. 이웃한 시각이나 다른 사람부터 살펴보세요.</p>' : `<ol class="clues" id="clues" tabindex="-1">${list.map(([k, i]) => `<li class="${i === hintClue ? 'hot' : ''}"><button data-act="strike" data-i="${i}" data-k="clue${i}" aria-pressed="${c.struck.includes(i)}">${clueText(pz, k)}</button></li>`).join('')}</ol>`;
-  const L = LEVELS[pz.lv];
+  const L = LEVELS[pz.lv], story = storyOf(ui.id);
   return `<section class="in case ${over ? 'over' : ''}${learn ? 'learn' : ''}">
-    <div class="title"><h1>${caseTitle(pz)}</h1><p><b>${ui.id === TUTORIAL_ID ? '연습' : L.name}</b> ${over ? starMarks(c.stars) : introText(pz)}</p></div>${learn ? coach(pz, learn) : ''}
+    <div class="title"><h1>${caseTitle(pz)}</h1><p><b>${ui.id === TUTORIAL_ID ? '연습' : L.name}</b> ${over ? starMarks(c.stars) : introText(pz)}</p>${story && !over ? storyIntro(story) : ''}</div>${learn ? coach(pz, learn) : ''}
     <div class="board">
       <div class="tell">${over ? `${chip(pz, pz.culprit)} <b>${hour(t)}까지 범인의 발자국</b>` : `${chip(pz, p)} <span><b>${personName(pz, p)}</b> <small>${PEOPLE[pz.cast[p]].job}</small></span> <b class="at">${hour(t)}</b>`}
         ${over ? `<button class="btn line" data-act="play" data-k="play">${ui.timer ? '멈추기' : '동선 재생'}</button>` : `<div class="seg" role="group" aria-label="표시 방법"><button class="${todo === 'mode' && !learn.step.out ? 'aim' : ''}" data-act="mode" data-m="in" data-k="min" aria-pressed="${ui.mode === 'in'}">있었다</button><button class="${todo === 'mode' && learn.step.out ? 'aim' : ''}" data-act="mode" data-m="out" data-k="mout" aria-pressed="${ui.mode === 'out'}">없었다</button></div>`}</div>
@@ -131,12 +137,12 @@ function hintBox(pz) {
   return `<aside class="hint" id="hintbox">${body}<button class="quiet" data-act="nohint" data-k="nohint">닫기</button></aside>`;
 }
 function ending(c) {
-  const pz = c.puzzle, who = personName(pz, pz.culprit), s = pz.sol[pz.culprit];
+  const pz = c.puzzle, who = personName(pz, pz.culprit), s = pz.sol[pz.culprit], story = storyOf(ui.id);
   const why = [c.misses ? `지목이 ${c.misses}번 빗나감` : '한 번에 지목', c.hints ? `힌트 ${c.hints}번` : '힌트 없음', G.correct(c) ? '동선 완성' : '동선 미완성'];
   return `<aside class="end"><h2>${j(who, '이')} 가져갔습니다</h2>
-    <p class="quote">“${endingText(pz)}”</p><p>${PEOPLE[pz.cast[pz.culprit]].job} ${j(who, '은')} ${s.map((r, t) => t && s[t - 1] === r ? null : `${hour(t)} ${roomName(pz, r)}`).filter(Boolean).join(', ')} 순으로 움직였습니다.</p>
+    <p class="quote">“${endingText(pz)}”</p>${story ? `<p>${story.after}</p>` : ''}<p>${PEOPLE[pz.cast[pz.culprit]].job} ${j(who, '은')} ${s.map((r, t) => t && s[t - 1] === r ? null : `${hour(t)} ${roomName(pz, r)}`).filter(Boolean).join(', ')} 순으로 움직였습니다.</p>
     <p>${starMarks(c.stars)} ${why.join(', ')}</p>
-    <div class="row">${ui.id === TUTORIAL_ID ? `<a class="btn" href="#case-d-${S.dayKey()}-easy">오늘의 산책 사건 풀기</a><button class="btn line" data-act="relearn" data-k="relearn">다시 연습하기</button>` : `<button class="btn" data-act="free" data-lv="${pz.lv}" data-k="again">같은 난이도 새 사건</button>`}<a class="btn line" href="#home">사건 목록</a></div></aside>`;
+    <div class="row">${ui.id === TUTORIAL_ID ? `<a class="btn" href="#case-d-${S.dayKey()}-easy">오늘의 산책 사건 풀기</a><button class="btn line" data-act="relearn" data-k="relearn">다시 연습하기</button>` : story ? `<a class="btn" href="#village">${nextStory(S.data.cases) ? '다음 이야기로' : '이야기의 끝 보기'}</a>` : `<button class="btn" data-act="free" data-lv="${pz.lv}" data-k="again">같은 난이도 새 사건</button>`}<a class="btn line" href="#home">사건 목록</a></div></aside>`;
 }
 
 /* ---------- 기록 ---------- */
@@ -172,14 +178,17 @@ let shown = '';
 function render(fresh = false) {
   const k = document.activeElement?.dataset?.k, strip = $('clues')?.scrollLeft ?? 0;
   const route = location.hash.slice(1) || 'home', id = route.startsWith('case-') ? route.slice(5) : '';
-  if (S.knownId(id) && ui.id !== id) {
+  // 아직 열리지 않은 이야기는 마을로 돌려보낸다.
+  const locked = !!storyOf(id) && !unlocked(S.data.cases, id);
+  if (S.knownId(id) && !locked && ui.id !== id) {
     stop();
     try { const c = S.openCase(puzzle(id)); Object.assign(ui, { id, p: 0, t: c.solvedAt ? c.puzzle.scene.t : id === TUTORIAL_ID ? 1 : 0, by: 'all', mode: 'in', undo: [], hint: null, deep: false }); } catch { ui.id = null; }
   }
-  const page = id && ui.id === id ? 'case' : ['records', 'guide'].includes(route) ? route : 'home';
+  const page = id && ui.id === id ? 'case' : locked ? 'village' : ['records', 'guide', 'village', 'people'].includes(route) ? route : 'home';
   if (page !== 'case') { stop(); ui.id = null; }
-  app.innerHTML = { home, records, guide, case: casePage }[page]();
-  document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('data-on', a.hash === `#${page === 'case' ? 'home' : page}`));
+  app.innerHTML = { home, records, guide, case: casePage, village: () => villagePage(S.data.cases), people: () => peoplePage(S.solvedCases(S.data.cases)) }[page]();
+  const tab = page === 'people' || (page === 'case' && storyOf(id)) ? 'village' : page === 'case' ? 'home' : page;
+  document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('data-on', a.hash === `#${tab}`));
   if (page + id !== shown || fresh) { shown = page + id; scrollTo(0, 0); ui.note = ''; }
   else { if ($('clues')) $('clues').scrollLeft = strip; if (k) app.querySelector(`[data-k="${k}"]`)?.focus({ preventScroll: true }); if ($('coach')) app.querySelector('.aim,.aimbox')?.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); }
 }
