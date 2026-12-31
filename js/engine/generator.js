@@ -12,12 +12,18 @@ export const ID_PATTERN = /^(d-\d{4}-\d{2}-\d{2}|f-[a-z0-9]{1,12})-(easy|mid|har
 export function generate(id) {
   const match = ID_PATTERN.exec(id);
   if (!match) throw new Error('사건 이름을 알 수 없습니다');
-  const lv = match[2], { gen, tries: want } = LEVELS[lv];
+  return build(id, match[2]);
+}
+
+// want로 조건을 정할 수 있다: { place, cast, item, culprit(cast 안의 순번), room(사라진 방) }.
+// 이야기 사건을 만들 때 쓴다(tools/freeze-cases.mjs). 조건이 없으면 모두 난수로 정한다.
+export function build(id, lv, want = {}) {
+  const { gen, tries: goal } = LEVELS[lv];
   const rng = makeRng(`${gen}:${id}`);
   let best = null;
   // 여러 벌을 만들어 단서가 적으면서 범인이 늦게 드러나는 사건을 고른다.
-  for (let made = 0, tries = 0; made < want && tries < 200; tries++) {
-    const p = attempt(rng, lv);
+  for (let made = 0, tries = 0; made < goal && tries < 200; tries++) {
+    const p = attempt(rng, lv, want);
     if (!p) continue;
     made++;
     const { reveal, steps } = measure(p);
@@ -30,12 +36,12 @@ export function generate(id) {
 
 const isDirect = c => c.k === 'at' || c.k === 'went';
 
-function attempt(rng, lv) {
+function attempt(rng, lv, want) {
   const L = LEVELS[lv];
-  const place = rng.pick(L.places);
+  const place = want.place ?? rng.pick(L.places);
   const reach = reachMasks(PLACES[place]);
   const R = reach.length;
-  const cast = rng.shuffle(PEOPLE.map((_, i) => i)).slice(0, L.people);
+  const cast = want.cast ?? rng.shuffle(PEOPLE.map((_, i) => i)).slice(0, L.people);
   const sol = cast.map(() => {
     const path = [rng.int(R)];
     while (path.length < L.times) {
@@ -48,6 +54,7 @@ function attempt(rng, lv) {
   // 혼자 있던 순간을 사건의 순간으로 삼는다. 첫 시각은 피한다.
   const scenes = [];
   sol.forEach((path, p) => path.forEach((r, t) => {
+    if (p !== (want.culprit ?? p) || r !== (want.room ?? r)) return;
     if (t > 0 && holds({ k: 'alone', p, t }, sol)) scenes.push({ p, r, t });
   }));
   if (!scenes.length) return null;
@@ -88,7 +95,7 @@ function attempt(rng, lv) {
     if (solved(propagate(fullDomains(cast.length, L.times, R), rest, reach))) clues.splice(clues.indexOf(c), 1);
   }
   const tail = rng.shuffle(clues.slice(1));
-  return { place, cast, item: rng.int(ITEMS.length), sol, scene, culprit, clues: [clues[0], ...tail] };
+  return { place, cast, item: want.item ?? rng.int(ITEMS.length), sol, scene, culprit, clues: [clues[0], ...tail] };
 }
 
 function cluePool(sol, R, T) {

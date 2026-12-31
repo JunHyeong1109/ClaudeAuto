@@ -2,6 +2,7 @@
 import { validPuzzle } from './engine/validate.js';
 import { ID_PATTERN } from './engine/generator.js';
 import { TUTORIAL, TUTORIAL_ID } from './data/tutorial.js';
+import { storyOf } from './village.js';
 
 export const KEY = 'baljaguk';
 export const SCHEMA = 1;
@@ -10,7 +11,7 @@ const empty = () => ({ schema: SCHEMA, cases: {}, last: null, seenGuide: false, 
 // 옛 형식을 새 형식으로 바꾸는 함수들. MIGRATIONS[n]은 n판을 n+1판으로 바꾼다.
 const MIGRATIONS = {};
 
-export const knownId = id => id === TUTORIAL_ID || ID_PATTERN.test(id);
+export const knownId = id => id === TUTORIAL_ID || !!storyOf(id) || ID_PATTERN.test(id);
 // 기록과 별은 연습 사건을 빼고 센다.
 export const solvedCases = cases => Object.entries(cases).filter(([id, c]) => id !== TUTORIAL_ID && c.solvedAt);
 const int = (v, lo, hi, or) => Number.isInteger(v) && v >= lo && v <= hi ? v : or;

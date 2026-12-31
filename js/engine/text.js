@@ -1,7 +1,11 @@
 import { j } from './josa.js';
 import { PLACES } from '../data/places.js';
 import { PEOPLE, ITEMS, hour } from '../data/story.js';
+import { CHAPTERS } from '../data/chapters.js';
 import { single, roomOf } from './solver.js';
+
+// 이야기 사건은 범인의 말을 따로 적어 두었다.
+const QUOTES = new Map(CHAPTERS.flatMap(ch => ch.cases.map(s => [s.id, s.quote])));
 
 export const personName = (pz, p) => PEOPLE[pz.cast[p]].name;
 export const roomName = (pz, r) => PLACES[pz.place].rooms[r].name;
@@ -59,6 +63,7 @@ export function introText(pz) {
   return `${PLACES[pz.place].name}에서 ${j(item, '이')} 사라졌습니다. ${hour(t)}, ${roomName(pz, r)}에 혼자 있던 사람이 가져갔습니다. 그 사람은 누구일까요?`;
 }
 export function endingText(pz) {
+  if (QUOTES.has(pz.id)) return QUOTES.get(pz.id);
   const who = PEOPLE[pz.cast[pz.culprit]], item = ITEMS[pz.item];
   return who.motive.replace('{을}', j(item, '을')).replace('{에서}', `${item}에서`).replace('{에}', `${item}에`);
 }
