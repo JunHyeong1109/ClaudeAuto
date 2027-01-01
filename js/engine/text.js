@@ -57,10 +57,13 @@ export function stepText(pz, step) {
 }
 const pzRooms = pz => [...PLACES[pz.place].rooms.keys()];
 
+// 잠기는 문을 부르는 말. 늘 '문'으로 끝난다.
+export const lockDoor = pz => { const [a, b] = PLACES[pz.place].doors[pz.lock.d]; return `${j(roomName(pz, a), '과')} ${roomName(pz, b)} 사이의 문`; };
 export const caseTitle = pz => `사라진 ${ITEMS[pz.item]}`;
 export function introText(pz) {
   const item = ITEMS[pz.item], { r, t } = pz.scene;
-  return `${PLACES[pz.place].name}에서 ${j(item, '이')} 사라졌습니다. ${hour(t)}, ${roomName(pz, r)}에 혼자 있던 사람이 가져갔습니다. 그 사람은 누구일까요?`;
+  const shut = pz.lock ? ` 이날은 ${hour(pz.lock.t)}에 ${lockDoor(pz)}이 잠겼습니다.` : '';
+  return `${PLACES[pz.place].name}에서 ${j(item, '이')} 사라졌습니다. ${hour(t)}, ${roomName(pz, r)}에 혼자 있던 사람이 가져갔습니다.${shut} 그 사람은 누구일까요?`;
 }
 export function endingText(pz) {
   if (QUOTES.has(pz.id)) return QUOTES.get(pz.id);

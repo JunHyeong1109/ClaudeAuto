@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TUTORIAL, TUTORIAL_ID, LESSON } from '../js/data/tutorial.js';
-import { PLACES, reachMasks } from '../js/data/places.js';
+import { PLACES, reachOf } from '../js/data/places.js';
 import { validPuzzle } from '../js/engine/validate.js';
 import { countSolutions, propagate, prune, fullDomains } from '../js/engine/solver.js';
 import { generate } from '../js/engine/generator.js';
@@ -12,7 +12,7 @@ import * as G from '../js/game.js';
 const mem = {};
 globalThis.localStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } };
 const S = await import('../js/store.js');
-const reach = reachMasks(PLACES[TUTORIAL.place]);
+const reach = reachOf(TUTORIAL);
 
 test('연습 사건: 자료가 올바르고 답이 하나다', () => {
   assert.ok(validPuzzle(TUTORIAL));
@@ -55,7 +55,7 @@ test('연습 사건은 저장되지만 기록 수에는 들지 않고, 내용이
 test('0.1.0에서 저장한 기록을 그대로 읽는다', () => {
   const puzzle = generate('d-2026-12-29-easy');
   const old = { schema: 1, cases: { [puzzle.id]: { puzzle, marks: puzzle.sol.map(s => s.map(() => ({ v: -1, x: 2 }))), struck: [1], hints: 1, misses: 0, startedAt: 1, solvedAt: 0, stars: 0 } }, last: puzzle.id, seenGuide: false };
-  assert.deepEqual(S.normalize(JSON.parse(JSON.stringify(old))), { ...old, cells: 'map' }); // cells는 0.3.0에서 더한 보기 설정
+  assert.deepEqual(S.normalize(JSON.parse(JSON.stringify(old))), { ...old, cells: 'map', rule: 'plain' }); // 0.3.0의 보기 설정과 0.5.0의 규칙 설정은 기본값으로 채운다
 });
 test('단서 거르기: "고른 칸"은 그 칸을 좁힐 수 있는 단서를 빠뜨리지 않는다', () => {
   for (const lv of ['easy', 'mid', 'hard']) for (let n = 0; n < 8; n++) {

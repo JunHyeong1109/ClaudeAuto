@@ -43,6 +43,14 @@ export const PLACES = {
   },
 };
 
+// 한 사건의 시각별 이동표. lock { d: 문 순번, t: 잠기는 시각 }이 있으면 그 시각을 지나서는 그 문으로 다닐 수 없다.
+export function reachTable(place, times, lock) {
+  const open = reachMasks(place);
+  const shut = lock && reachMasks({ ...place, doors: place.doors.filter((_, i) => i !== lock.d) });
+  return Array.from({ length: times - 1 }, (_, t) => lock && t >= lock.t ? shut : open);
+}
+export const reachOf = pz => reachTable(PLACES[pz.place], pz.sol[0].length, pz.lock);
+
 // 방마다 머물거나 한 번에 갈 수 있는 방의 비트 묶음.
 export function reachMasks(place) {
   const m = place.rooms.map((_, i) => 1 << i);

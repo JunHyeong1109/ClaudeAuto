@@ -30,7 +30,7 @@ function door(a, b) {
   const x0 = Math.max(a.x, b.x), x1 = Math.min(a.x + a.w, b.x + b.w), y0 = Math.max(a.y, b.y), y1 = Math.min(a.y + a.h, b.y + b.h);
   const upright = x1 - x0 < 1, len = Math.min(26, (upright ? y1 - y0 : x1 - x0) - 8);
   const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
-  return { x, y, upright, d: upright ? `M${x} ${y - len / 2}v${len}` : `M${x - len / 2} ${y}h${len}` };
+  return { x, y, upright, len, d: upright ? `M${x} ${y - len / 2}v${len}` : `M${x - len / 2} ${y}h${len}` };
 }
 const doorOf = (pl, a, b) => door(box(pl.rooms[a].rect), box(pl.rooms[b].rect));
 const mid = b => [b.x + b.w / 2, b.y + b.h / 2];
@@ -74,11 +74,18 @@ export function plan(pz, opt = {}) {
       ${tokens}</g>`;
   }).join('');
   const doors = pl.doors.map(([a, b]) => doorOf(pl, a, b));
+  const shut = pz.lock && t >= pz.lock.t ? pz.lock.d : -1;
   return `<svg class="plan" viewBox="0 0 368 248" ${act ? `role="group"` : 'role="img"'} aria-label="${pl.name} 평면도${t === undefined ? '' : ', ' + hour(t)}">
     <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v7" class="hatchline"/></pattern></defs>
     ${rooms}<path class="wall" d="${boxes.map(b => `M${b.x} ${b.y}h${b.w}v${b.h}h${-b.w}z`).join('')}"/>
     ${opt.aim >= 0 ? `<rect class="aimbox" x="${boxes[opt.aim].x + 5}" y="${boxes[opt.aim].y + 5}" width="${boxes[opt.aim].w - 10}" height="${boxes[opt.aim].h - 10}"/>` : ''}
-    <path class="door" d="${doors.map(d => d.d).join('')}"/>${path ? trail(pl, path) : ''}</svg>`;
+    <path class="door" d="${doors.filter((_, i) => i !== shut).map(d => d.d).join('')}"/>${pz.lock ? lockMark(doors[pz.lock.d], shut >= 0) : ''}${path ? trail(pl, path) : ''}</svg>`;
+}
+// 잠기는 문의 자물쇠. 말이나 방 이름을 가리지 않게 문 끝에 붙인다.
+export const padlock = shut => `<g class="lock${shut ? ' shut' : ''}"><circle r="9"/><path d="M-4-1h8v6h-8z"/><path class="bow" d="${shut ? 'M-2.500-1v-2a2.500 2.500 0 0 1 5 0v2' : 'M2.500-1v-2.500a2.500 2.500 0 0 1 5 0v1'}"/></g>`;
+function lockMark({ x, y, upright, len, d }, shut) {
+  const off = len / 2 + 9;
+  return `${shut ? `<path class="bar" d="${d}"/>` : ''}<g transform="translate(${upright ? `${x} ${y + off}` : `${x + off} ${y}`})">${padlock(shut)}</g>`;
 }
 // 동선표 칸에 넣는 작은 평면도. 아직 가능한 방만 칠하고, 하나도 좁히지 못한 칸은 흐리게 둔다.
 export const mini = (pl, mask) => `<svg class="mini${mask === (1 << pl.rooms.length) - 1 ? ' all' : ''}" viewBox="-.2 -.2 12.4 8.4" aria-hidden="true">${pl.rooms.map(({ rect: [x, y, w, h] }, r) => `<rect${mask >> r & 1 ? ' class="can"' : ''} x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('')}</svg>`;

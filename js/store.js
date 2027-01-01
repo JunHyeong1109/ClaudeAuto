@@ -6,7 +6,7 @@ import { storyOf } from './village.js';
 
 export const KEY = 'baljaguk';
 export const SCHEMA = 1;
-const empty = () => ({ schema: SCHEMA, cases: {}, last: null, seenGuide: false, cells: 'map' });
+const empty = () => ({ schema: SCHEMA, cases: {}, last: null, seenGuide: false, cells: 'map', rule: 'plain' });
 
 // 옛 형식을 새 형식으로 바꾸는 함수들. MIGRATIONS[n]은 n판을 n+1판으로 바꾼다.
 const MIGRATIONS = {};
@@ -22,6 +22,7 @@ export function normalize(raw) {
   const out = empty();
   out.seenGuide = !!d.seenGuide;
   out.cells = d.cells === 'count' ? 'count' : 'map'; // 동선표 칸에 보일 것. 0.3.0에서 더했고 없으면 작은 평면도
+  out.rule = d.rule === 'lock' ? 'lock' : 'plain'; // 새 사건에 쓸 규칙. 0.5.0에서 더했고 없으면 기본
   for (const [id, c] of Object.entries(d.cases || {})) {
     if (!knownId(id) || !c || c.puzzle?.id !== id || !validPuzzle(c.puzzle)) continue;
     // 연습 사건의 내용이 바뀌었으면 옛 연습은 안내와 맞지 않으므로 새로 시작하게 한다.
