@@ -1,5 +1,5 @@
 // 저장되었거나 붙여 넣은 사건 자료를 믿기 전에 검사한다.
-import { PLACES, reachMasks } from '../data/places.js';
+import { PLACES, reachOf } from '../data/places.js';
 import { PEOPLE, ITEMS, LEVELS } from '../data/story.js';
 import { holds, fullDomains, propagate, solved } from './solver.js';
 
@@ -16,8 +16,11 @@ export function validPuzzle(z) {
   if (!z.cast.every(i => inRange(i, PEOPLE.length)) || !inRange(z.item, ITEMS.length)) return false;
   if (!z.sol.every(s => Array.isArray(s) && s.length === T && s.every(r => inRange(r, R)))) return false;
   if (!inRange(z.culprit, P) || !inRange(z.scene?.r, R) || !inRange(z.scene?.t, T)) return false;
+  if (z.lock !== undefined && !(inRange(z.lock?.d, PLACES[z.place].doors.length) && inRange(z.lock.t, T - 1) && z.lock.t > 0)) return false;
   const limit = { p: P, q: P, t: T, T: T - 1, r: R, s: R, n: Math.max(P, T) + 1 };
   const ok = z.clues.every(c => c && Object.hasOwn(FIELDS, c.k)
     && [...FIELDS[c.k]].every(f => inRange(c[f === 'T' ? 't' : f], limit[f])) && holds(c, z.sol));
-  return ok && solved(propagate(fullDomains(P, T, R), z.clues, reachMasks(PLACES[z.place])));
+  if (!ok) return false;
+  const D = propagate(fullDomains(P, T, R), z.clues, reachOf(z));
+  return solved(D) && D.every((row, p) => row.every((m, t) => m === 1 << z.sol[p][t]));
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, measure } from '../js/engine/generator.js';
 import { countSolutions, holds, closeMoves, copy, single, fullDomains, nextStep, applyStep, roomOf } from '../js/engine/solver.js';
-import { PLACES, reachMasks } from '../js/data/places.js';
+import { PLACES, reachOf } from '../js/data/places.js';
 import { clueText, stepText, introText, endingText } from '../js/engine/text.js';
 import { createHash } from 'node:crypto';
 import { LEVELS } from '../js/data/story.js';
@@ -41,16 +41,16 @@ for (const [lv, list] of sets) {
   test(`${lv}: 단서가 참이고 추론만으로 풀린다`, () => {
     let steps = 0, clues = 0;
     for (const pz of list) {
-      const reach = reachMasks(PLACES[pz.place]);
+      const reach = reachOf(pz);
       assert.ok(pz.clues.every(c => holds(c, pz.sol)), pz.id);
-      pz.sol.forEach(path => path.forEach((r, t) => t && assert.ok(reach[path[t - 1]] >> r & 1)));
+      pz.sol.forEach(path => path.forEach((r, t) => t && assert.ok(reach[t - 1][path[t - 1]] >> r & 1)));
       assert.deepEqual(pz.sol.flatMap((s, p) => s[pz.scene.t] === pz.scene.r ? [p] : []), [pz.culprit]);
       const m = measure(pz);
       assert.ok(m.done, pz.id);
       steps += m.steps; clues += pz.clues.length;
       for (const s of [introText(pz), endingText(pz), ...pz.clues.map(c => clueText(pz, c))]) assert.ok(s && !/undefined|NaN|[{}]/.test(s), s);
       // 힌트의 모든 걸음이 정답을 지우지 않고 설명도 온전하다
-      let D = closeMoves(fullDomains(pz.sol.length, pz.sol[0].length, reach.length), reach);
+      let D = closeMoves(fullDomains(pz.sol.length, pz.sol[0].length, PLACES[pz.place].rooms.length), reach);
       for (let st; (st = nextStep(D, pz.clues, reach));) {
         const { why, result } = stepText(pz, st);
         assert.ok(result.length && !/undefined|null/.test(why + result), why);
@@ -64,5 +64,5 @@ for (const [lv, list] of sets) {
   });
 }
 test('독립적인 전수 탐색으로도 답이 하나뿐이다(산책)', () => {
-  for (const pz of sets[0][1]) assert.equal(countSolutions(pz.sol.length, pz.sol[0].length, pz.clues, reachMasks(PLACES[pz.place])), 1, pz.id);
+  for (const pz of sets[0][1]) assert.equal(countSolutions(pz.sol.length, pz.sol[0].length, pz.clues, reachOf(pz)), 1, pz.id);
 });

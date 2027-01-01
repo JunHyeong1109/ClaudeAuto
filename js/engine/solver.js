@@ -10,13 +10,14 @@ export const fullDomains = (people, times, rooms) =>
 export const solved = D => D.every(row => row.every(single));
 export const broken = D => D.some(row => row.some(m => m === 0));
 
+// reach는 시각별 이동표다. reach[t][r]은 시각 t에 방 r에 있던 사람이 t+1에 있을 수 있는 방의 비트 묶음.
 const near = (mask, reach) => { let out = 0; for (let r = 0; r < reach.length; r++) if (mask >> r & 1) out |= reach[r]; return out; };
 
 // 이동 규칙: 한 시각 사이에는 머물거나 문으로 이어진 옆방까지만 간다. D를 직접 고친다.
 export function closeMoves(D, reach) {
   for (const row of D) {
-    for (let t = 1; t < row.length; t++) row[t] &= near(row[t - 1], reach);
-    for (let t = row.length - 2; t >= 0; t--) row[t] &= near(row[t + 1], reach);
+    for (let t = 1; t < row.length; t++) row[t] &= near(row[t - 1], reach[t - 1]);
+    for (let t = row.length - 2; t >= 0; t--) row[t] &= near(row[t + 1], reach[t]);
   }
   return D;
 }
@@ -96,11 +97,11 @@ export function applyStep(D, step, reach) {
 
 // 시험용: 이동 규칙과 단서를 정의대로 검사하며 모든 답을 센다(limit까지만).
 export function countSolutions(people, times, clues, reach, limit = 2) {
-  const paths = [];
+  const paths = [], R = reach[0].length;
   const walk = path => {
     if (path.length === times) { paths.push(path); return; }
-    for (let r = 0; r < reach.length; r++)
-      if (!path.length || reach[path[path.length - 1]] >> r & 1) walk([...path, r]);
+    for (let r = 0; r < R; r++)
+      if (!path.length || reach[path.length - 1][path[path.length - 1]] >> r & 1) walk([...path, r]);
   };
   walk([]);
   const scope = c => c.k === 'count' || c.k === 'alone' ? people - 1 : Math.max(c.p, c.q ?? 0);

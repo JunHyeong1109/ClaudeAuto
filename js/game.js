@@ -1,5 +1,5 @@
 // 진행 중인 사건 하나의 상태와 행동. 화면과 무관한 규칙만 둔다.
-import { PLACES, reachMasks } from './data/places.js';
+import { PLACES, reachOf } from './data/places.js';
 import { closeMoves, single, roomOf, nextStep } from './engine/solver.js';
 
 export function domains(cs) {
@@ -7,7 +7,7 @@ export function domains(cs) {
   return cs.marks.map(row => row.map(m => m.v >= 0 ? 1 << m.v : full & ~m.x));
 }
 // 내 표시에 이동 규칙까지 적용한 가능성
-export const reachable = cs => closeMoves(domains(cs), reachMasks(PLACES[cs.puzzle.place]));
+export const reachable = cs => closeMoves(domains(cs), reachOf(cs.puzzle));
 export const complete = cs => reachable(cs).every(row => row.every(single));
 
 // 정답과 어긋난 표시가 있는 칸들
@@ -24,7 +24,7 @@ export function exclude(cs, p, t, r) { const m = cs.marks[p][t]; if (m.v === r) 
 export function hint(cs) {
   const wrong = mistakes(cs);
   if (wrong.length) return { wrong: wrong[0] };
-  const step = nextStep(domains(cs), cs.puzzle.clues, reachMasks(PLACES[cs.puzzle.place]));
+  const step = nextStep(domains(cs), cs.puzzle.clues, reachOf(cs.puzzle));
   return step ? { step } : { done: true };
 }
 export function applyHint(cs, step) {

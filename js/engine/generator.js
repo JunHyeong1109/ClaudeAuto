@@ -1,21 +1,22 @@
 import { makeRng } from './rng.js';
-import { PLACES, reachMasks } from '../data/places.js';
+import { PLACES, reachTable, reachOf } from '../data/places.js';
 import { PEOPLE, ITEMS, LEVELS } from '../data/story.js';
 import { fullDomains, propagate, closeMoves, copy, solved, holds, nextStep, applyStep, single, bits, prune } from './solver.js';
 
 const WEIGHT = { at: 2, went: 3, not: 1, meet: 4, apart: 1.5, stay: 3, move: 1.5, alone: 2, count: 3.5, visits: 3 };
 
 // 사건 이름(id)만으로 언제나 같은 사건을 만든다.
-// id 형식: d-2026-12-29-easy(오늘의 사건) 또는 f-abc123-hard(자유 사건)
-export const ID_PATTERN = /^(d-\d{4}-\d{2}-\d{2}|f-[a-z0-9]{1,12})-(easy|mid|hard)$/;
+// id 형식: d-2026-12-29-easy(오늘의 사건) 또는 f-abc123-hard(자유 사건).
+// 자유 사건은 뒤에 -lock을 붙이면 중간에 문 하나가 잠긴다.
+export const ID_PATTERN = /^(?:d-\d{4}-\d{2}-\d{2}-(easy|mid|hard)|f-[a-z0-9]{1,12}-(easy|mid|hard)(-lock)?)$/;
 
 export function generate(id) {
   const match = ID_PATTERN.exec(id);
   if (!match) throw new Error('사건 이름을 알 수 없습니다');
-  return build(id, match[2]);
+  return build(id, match[1] ?? match[2], match[3] ? { lock: true } : {});
 }
 
-// want로 조건을 정할 수 있다: { place, cast, item, culprit(cast 안의 순번), room(사라진 방) }.
+// want로 조건을 정할 수 있다: { place, cast, item, culprit(cast 안의 순번), room(사라진 방), lock(true면 아무 문이나, 또는 { d, t }) }.
 // 이야기 사건을 만들 때 쓴다(tools/freeze-cases.mjs). 조건이 없으면 모두 난수로 정한다.
 export function build(id, lv, want = {}) {
   const { gen, tries: goal } = LEVELS[lv];
@@ -39,15 +40,17 @@ const isDirect = c => c.k === 'at' || c.k === 'went';
 function attempt(rng, lv, want) {
   const L = LEVELS[lv];
   const place = want.place ?? rng.pick(L.places);
-  const reach = reachMasks(PLACES[place]);
-  const R = reach.length;
+  const R = PLACES[place].rooms.length;
+  // 잠기기 전과 잠긴 뒤에 적어도 한 번씩은 움직일 틈이 있어야 한다.
+  const lock = want.lock === true ? { d: rng.int(PLACES[place].doors.length), t: 1 + rng.int(L.times - 2) } : want.lock;
+  const reach = reachTable(PLACES[place], L.times, lock);
   const cast = want.cast ?? rng.shuffle(PEOPLE.map((_, i) => i)).slice(0, L.people);
   const sol = cast.map(() => {
     const path = [rng.int(R)];
     while (path.length < L.times) {
       const here = path[path.length - 1];
-      const ways = [...Array(R).keys()].filter(r => r !== here && reach[here] >> r & 1);
-      path.push(rng.next() < 0.28 ? here : rng.pick(ways));
+      const ways = [...Array(R).keys()].filter(r => r !== here && reach[path.length - 1][here] >> r & 1);
+      path.push(!ways.length || rng.next() < 0.28 ? here : rng.pick(ways));
     }
     return path;
   });
@@ -94,8 +97,10 @@ function attempt(rng, lv, want) {
     const rest = clues.filter(x => x !== c);
     if (solved(propagate(fullDomains(cast.length, L.times, R), rest, reach))) clues.splice(clues.indexOf(c), 1);
   }
+  // 문이 잠긴다는 사실을 쓰지 않아도 풀리면 잠기는 문을 둔 뜻이 없다.
+  if (lock && solved(propagate(fullDomains(cast.length, L.times, R), clues, reachTable(PLACES[place], L.times)))) return null;
   const tail = rng.shuffle(clues.slice(1));
-  return { place, cast, item: want.item ?? rng.int(ITEMS.length), sol, scene, culprit, clues: [clues[0], ...tail] };
+  return { place, cast, item: want.item ?? rng.int(ITEMS.length), sol, scene, culprit, ...(lock && { lock }), clues: [clues[0], ...tail] };
 }
 
 function cluePool(sol, R, T) {
@@ -118,8 +123,8 @@ function cluePool(sol, R, T) {
 
 // 힌트를 처음부터 끝까지 따라갈 때의 걸음 수와, 범인이 드러나는 시점(0~1).
 export function measure(p) {
-  const reach = reachMasks(PLACES[p.place]);
-  let D = closeMoves(fullDomains(p.sol.length, p.sol[0].length, reach.length), reach);
+  const reach = reachOf(p);
+  let D = closeMoves(fullDomains(p.sol.length, p.sol[0].length, PLACES[p.place].rooms.length), reach);
   let steps = 0, reveal = 0;
   for (let step; (step = nextStep(D, p.clues, reach)) && steps < 500;) {
     steps++;
